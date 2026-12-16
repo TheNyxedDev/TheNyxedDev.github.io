@@ -326,9 +326,23 @@ async function exchange(key, method, url, headers, body, fresh) {
 
 /* ---------- Circuits ---------- */
 // Everything a page loads shares the circuit of the site being visited, as in Tor Browser.
+// "New route" on the page gives one site a new circuit, and so a different exit, as in Tor Browser.
+const renewed = new Map(); // site -> how many times
+const siteOf = (host) => host.replace(/^www\./, '');
+try {
+  new BroadcastChannel('orbit-tor').onmessage = ({ data }) => {
+    if (data?.type !== 'new-route' || typeof data.host !== 'string') return;
+    const site = siteOf(data.host);
+    renewed.set(site, (renewed.get(site) || 0) + 1);
+  };
+} catch { /* no channel: the button does nothing */ }
+
 function circuitFor(url, headers) {
   const from = headers.find(([name]) => /^(referer|origin)$/i.test(name))?.[1];
-  try { return new URL(from).hostname; } catch { return url.hostname; }
+  let host;
+  try { host = new URL(from).hostname; } catch { host = url.hostname; }
+  const times = renewed.get(siteOf(host));
+  return times ? `${host}#${times}` : host;
 }
 
 const listHeaders = (headers) => Object.entries(headers)

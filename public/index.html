@@ -4,39 +4,304 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Orbit Proxy</title>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#1f1f1f">
+  <title>Orbit</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23c6ff3d'/%3E%3Cellipse cx='16' cy='16' rx='12' ry='5' fill='none' stroke='%237b5cff' stroke-width='2' transform='rotate(-28 16 16)'/%3E%3C/svg%3E">
+  <!-- Nothing here is loaded from another site: that would skip the proxy. The shortcut icons are copies in /icons/. -->
   <style>
+    :root {
+      --bg: #1f1f1f; --box: #303134; --box-hi: #3c4043; --line: #5f6368; --menu: #28292a; --foot: #171717;
+      --text: #e8eaed; --soft: #bdc1c6; --dim: #9aa0a6; --link: #8ab4f8;
+      --lime: #c6ff3d; --violet: #8f74ff; --cyan: #4cd7f6; --pink: #ff6fa8; --amber: #ffc53d;
+    }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
-    body { display: flex; flex-direction: column; background: #000; color: #eee; font: 15px/1.5 system-ui, sans-serif; }
-    form { display: flex; gap: 8px; padding: 10px; }
-    input, button { font: inherit; border-radius: 10px; border: 1px solid #333; background: #111; color: inherit; padding: 9px 13px; }
-    input { flex: 1; min-width: 0; }
-    button { cursor: pointer; }
-    button:disabled { opacity: .4; cursor: default; }
-    .go { background: #c6ff3d; border-color: #c6ff3d; color: #000; font-weight: 600; }
-    #home { flex: 1; display: grid; place-content: center; text-align: center; padding: 24px; }
-    #home h1 { margin: 0 0 8px; font-size: 32px; }
-    #home p { margin: 4px auto; max-width: 440px; color: #999; }
-    #status { min-height: 1.5em; color: #c6ff3d; }
-    iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+    body { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text); font: 14px/1.5 Roboto, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
     [hidden] { display: none !important; }
+    svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; padding: 0; }
+    button:disabled { opacity: .38; cursor: default; }
+    :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    .icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; color: var(--soft); transition: background .15s; }
+    .icon:not(:disabled):hover { background: #ffffff14; color: var(--text); }
+    .icon:not(:disabled):active { background: #ffffff24; }
+
+    /* While connecting: a thin moving line along the top. */
+    #connecting { position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; }
+    #connecting::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--violet), var(--cyan), var(--lime), transparent); animation: slide 1.3s ease-in-out infinite; }
+    @keyframes slide { from { left: -40%; } to { left: 100%; } }
+
+    /* The bar shown while browsing. */
+    header { position: relative; display: flex; align-items: center; gap: 2px; padding: 6px 8px; background: #2b2c2f; box-shadow: 0 1px 0 #0008; }
+    header .icon { width: 36px; height: 36px; }
+    #bar { display: flex; align-items: center; flex: 1; min-width: 0; height: 36px; margin: 0 6px; padding: 0 4px 0 12px; gap: 10px; border-radius: 999px; background: var(--bg); transition: box-shadow .15s; }
+    #bar:hover { background: #262729; }
+    #bar:focus-within { box-shadow: 0 0 0 2px var(--link); }
+    #bar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
+    .shield { color: var(--dim); width: 16px; height: 16px; }
+    #go { width: 28px; height: 28px; }
+    #go svg { width: 16px; height: 16px; }
+    #load { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: linear-gradient(90deg, var(--violet), var(--cyan), var(--lime)); opacity: 0; }
+    #load.on { opacity: 1; width: 90%; transition: width 12s cubic-bezier(.1, .7, .2, 1); }
+    iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+
+    /* The start page. */
+    main { flex: 1; display: flex; flex-direction: column; overflow: auto; }
+    .topnav { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 60px; padding: 0 12px 0 16px; }
+    .topnav .text { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; color: var(--text); font-size: 13px; }
+    .topnav .text:not(:disabled):hover { text-decoration: underline; }
+    .topnav .text svg { width: 16px; height: 16px; color: var(--soft); }
+    .state { display: inline-flex; align-items: center; gap: 8px; margin: 0 6px; padding: 5px 12px 5px 10px; border-radius: 999px; background: var(--box); font-size: 13px; }
+    .state b { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+    .state[data-state="error"] b { background: #f28b82; box-shadow: none; }
+    .state[data-state="busy"] { display: none; }
+    #retry { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-weight: 500; }
+    #retry svg { width: 15px; height: 15px; }
+    .avatar { width: 32px; height: 32px; margin-left: 6px; border-radius: 50%; background: var(--line); padding: 1px; }
+    .avatar span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--box); color: var(--soft); }
+    .avatar:hover span { color: var(--text); }
+    .avatar svg { width: 16px; height: 16px; }
+
+    .menu { position: absolute; z-index: 4; top: 56px; right: 16px; width: 328px; max-height: calc(100vh - 80px); overflow: auto; padding: 14px; border-radius: 24px; background: var(--menu); box-shadow: 0 4px 24px #000c; }
+    .menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 10px; border-radius: 20px; background: var(--bg); }
+    .menu-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 8px; border-radius: 14px; font-size: 13px; }
+    .menu-grid button:not(:disabled):hover { background: #ffffff10; }
+    .menu-grid img, .menu-grid em { width: 34px; height: 34px; }
+    .menu-grid em { display: grid; place-items: center; border-radius: 50%; background: var(--box); font-style: normal; }
+
+    .center { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 6vh 16px 40px; }
+    .brand { display: flex; align-items: center; gap: 12px; height: 92px; margin: 4vh 0 26px; user-select: none; }
+    .logo { position: relative; width: 58px; height: 58px; }
+    .logo::before { content: ""; position: absolute; inset: 20px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 26px #c6ff3d90; }
+    .logo i { position: absolute; inset: 0; border: 2px solid var(--violet); border-radius: 50%; transform: rotate(-28deg) scaleY(.42); }
+    .logo i::after { content: ""; position: absolute; top: -4px; left: 50%; width: 7px; height: 7px; border-radius: 50%; background: #fff; transform-origin: 0 31px; animation: spin 4s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .word { margin: 0; font-size: 88px; font-weight: 500; line-height: 1; letter-spacing: -.05em; }
+    .word { background: linear-gradient(180deg, #ffffff, #c9cbd1); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+    #homeForm { display: flex; align-items: center; width: 100%; max-width: 584px; height: 48px; padding: 0 6px 0 14px; border: 1px solid transparent; border-radius: 24px; background: var(--box); transition: background .15s, box-shadow .15s; }
+    #homeForm:hover, #homeForm:focus-within { background: var(--box-hi); box-shadow: 0 1px 6px #171717; }
+    #homeForm > svg { color: var(--dim); margin-right: 12px; }
+    #homeForm input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-size: 16px; }
+    #homeForm input::placeholder { color: var(--dim); }
+    #homeForm .icon { width: 38px; height: 38px; }
+    #homeForm .icon svg { width: 21px; height: 21px; }
+    .sep { width: 1px; height: 24px; margin: 0 4px; background: var(--line); }
+    .engine { width: 22px; height: 22px; margin-right: 12px; border-radius: 50%; }
+
+    .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 28px 0 22px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border: 1px solid var(--box); border-radius: 4px; background: var(--box); color: var(--text); font-size: 14px; }
+    .btn svg { width: 16px; height: 16px; color: var(--soft); }
+    .btn:not(:disabled):hover { border-color: var(--line); box-shadow: 0 1px 1px #0000001a; }
+    .offered { margin: 0 0 26px; color: var(--soft); font-size: 13px; }
+    .offered button { margin: 0 4px; color: var(--link); }
+    .offered button:hover { text-decoration: underline; }
+
+    .tiles { display: grid; grid-template-columns: repeat(5, 112px); gap: 4px; justify-content: center; }
+    .tile { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 6px 12px; border-radius: 6px; font-size: 13px; transition: background .15s; }
+    .tile:not(:disabled):hover { background: #ffffff10; }
+    .tile i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--box); }
+    .tile img { width: 24px; height: 24px; }
+    .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    footer { background: var(--foot); color: var(--dim); font-size: 14px; }
+    footer .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 20px; padding: 0 20px; }
+    footer .links { display: flex; flex-wrap: wrap; }
+    footer .links button { display: inline-flex; align-items: center; gap: 6px; padding: 14px 10px; color: var(--soft); }
+    footer .links button:hover { text-decoration: underline; }
+    footer svg { width: 16px; height: 16px; }
+
+    dialog { width: min(520px, calc(100% - 32px)); padding: 24px; border: 0; border-radius: 28px; background: var(--menu); color: var(--text); box-shadow: 0 20px 60px #000c; }
+    dialog::backdrop { background: #0009; }
+    dialog h2 { margin: 0 0 4px; font-size: 22px; font-weight: 400; }
+    dialog > p { margin: 0 0 16px; color: var(--soft); }
+    .route { margin: 0; padding: 0; list-style: none; }
+    .route li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; }
+    .route li + li { border-top: 1px solid #3c4043; }
+    .route em { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--box); font-style: normal; }
+    .route strong { display: block; font-weight: 500; }
+    .route span { color: var(--dim); font-size: 13px; }
+    .close { float: right; margin: -8px -8px 0 0; }
+    .done { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .done button { padding: 8px 20px; border-radius: 999px; background: var(--link); color: #062e6f; font-weight: 500; }
+
+    #toast { position: fixed; z-index: 6; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 8px; background: #e8eaed; color: #202124; font-size: 14px; box-shadow: 0 4px 16px #0008; transform: translateX(-50%); }
+    #toast svg { width: 18px; height: 18px; }
+
+    /* Space behind the start page: soft glows and a few faint stars. */
+    main { position: relative; isolation: isolate; }
+    main::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(40% 32% at 50% 18%, #8f74ff1f, transparent 70%),
+        radial-gradient(30% 28% at 78% 64%, #4cd7f612, transparent 70%),
+        radial-gradient(28% 26% at 20% 70%, #c6ff3d0a, transparent 70%);
+    }
+    .center > * { animation: rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+    .center > :nth-child(2) { animation-delay: .05s; }
+    .center > :nth-child(3) { animation-delay: .1s; }
+    .center > :nth-child(4) { animation-delay: .15s; }
+    .center > :nth-child(5) { animation-delay: .2s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+    /* Suggestions under the search box, from this browser's recent searches. */
+    .search { position: relative; z-index: 3; width: 100%; max-width: 584px; }
+    .search.open #homeForm { border-radius: 24px 24px 0 0; background: var(--box-hi); box-shadow: 0 1px 6px #171717; }
+    #suggest { position: absolute; top: 100%; left: 0; right: 0; margin: 0; padding: 0 0 10px; list-style: none; border-radius: 0 0 24px 24px; background: var(--box-hi); box-shadow: 0 6px 10px #171717; }
+    #suggest::before { content: ""; display: block; height: 1px; margin: 0 20px 6px; background: var(--line); }
+    #suggest li { display: flex; align-items: center; gap: 14px; padding: 0 8px 0 16px; height: 40px; cursor: pointer; }
+    #suggest li.on, #suggest li:hover { background: #ffffff12; }
+    #suggest li > svg { width: 18px; height: 18px; color: var(--dim); }
+    #suggest li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #suggest li span b { font-weight: 600; }
+    #suggest li .icon { width: 30px; height: 30px; opacity: 0; }
+    #suggest li:hover .icon, #suggest li.on .icon { opacity: 1; }
+    #suggest li .icon svg { width: 16px; height: 16px; }
+    #suggest .foot { justify-content: flex-end; height: 30px; cursor: default; background: none; }
+    #suggest .foot button { color: var(--link); font-size: 13px; }
+    #suggest .foot button:hover { text-decoration: underline; }
+
+    /* Shortcuts the visitor adds. */
+    .tile { position: relative; }
+    .tile .letter { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #1f1f1f; font-size: 14px; font-weight: 700; font-style: normal; }
+    .tile .remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--soft); opacity: 0; }
+    .tile:hover .remove, .tile .remove:focus-visible { opacity: 1; }
+    .tile .remove:hover { background: #ffffff1a; }
+    .tile .remove svg { width: 14px; height: 14px; }
+    .tile.add i { color: var(--soft); }
+    .tile.add svg { width: 22px; height: 22px; }
+    #addDialog form { display: grid; gap: 14px; }
+    #addDialog label { display: grid; gap: 6px; color: var(--soft); font-size: 13px; }
+    #addDialog input { height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; outline: 0; background: var(--bg); font-size: 15px; }
+    #addDialog input:focus { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
+    .done .ghost { background: none; color: var(--link); }
+    kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: 12px/1.4 inherit; color: var(--soft); }
+
+    @media (max-width: 600px) {
+      .word { font-size: 64px; }
+      .logo, .topnav .text span, .hide-sm, #forward, #full { display: none; }
+      .tiles { grid-template-columns: repeat(4, 1fr); width: 100%; }
+      .tile { padding: 12px 2px 8px; font-size: 12px; }
+      .menu { right: 8px; left: 8px; width: auto; }
+      footer .row { justify-content: center; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
-  <form id="bar">
-    <button type="button" id="back" aria-label="Back" disabled>←</button>
-    <button type="button" id="forward" aria-label="Forward" disabled>→</button>
-    <button type="button" id="reload" aria-label="Reload" disabled>⟳</button>
-    <input id="address" autocomplete="off" spellcheck="false" placeholder="Search or enter an address" aria-label="Search or enter an address">
-    <button class="go" id="go" disabled>Go</button>
-  </form>
-  <div id="home">
-    <h1>Orbit Proxy</h1>
-    <p id="status" role="status">Loading…</p>
-    <p>Pages come through the Tor network, straight to your browser. This is experimental and does not guarantee anonymity.</p>
-  </div>
+  <div id="connecting" aria-hidden="true"></div>
+
+  <header id="top" hidden>
+    <button class="icon" id="back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+    <button class="icon" id="forward" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    <button class="icon" id="reload" title="Reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    <button class="icon" id="homeBtn" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg></button>
+    <form id="bar">
+      <svg class="shield" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      <input id="address" autocomplete="off" spellcheck="false" placeholder="Search DuckDuckGo or type a URL" aria-label="Search DuckDuckGo or type a URL">
+      <button class="icon" id="go" disabled aria-label="Go"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    </form>
+    <button class="icon" id="newRoute" title="Try a different route (if a site won't load)" aria-label="Try a different route"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+    <button class="icon" id="full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+    <div id="load"></div>
+  </header>
+
+  <main id="home">
+    <nav class="topnav">
+      <button class="text" data-url="https://www.youtube.com/" disabled><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg><span>Videos</span></button>
+      <button class="text" data-url="https://en.wikipedia.org/" disabled><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg><span>Wiki</span></button>
+      <p class="state" id="state" data-state="busy"><b></b><span id="status" role="status">Connecting…</span><button id="retry" hidden><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Try again</button></p>
+      <button class="icon" id="appsBtn" title="Orbit apps" aria-label="Orbit apps" aria-expanded="false"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
+      <button class="avatar how" title="About Orbit" aria-label="About Orbit"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span></button>
+
+      <div class="menu" id="apps" hidden>
+        <div class="menu-grid">
+          <button data-url="https://www.youtube.com/" disabled><img src="/icons/youtube.ico" alt="">YouTube</button>
+          <button data-url="https://duckduckgo.com/" disabled><img src="/icons/duckduckgo.png" alt="">Search</button>
+          <button data-url="https://en.wikipedia.org/" disabled><img src="/icons/wikipedia.png" alt="">Wikipedia</button>
+          <button data-url="https://github.com/" disabled><img src="/icons/github.png" alt="">GitHub</button>
+          <button data-url="https://news.ycombinator.com/" disabled><img src="/icons/hackernews.svg" alt="">Hacker News</button>
+          <button data-url="https://www.openstreetmap.org/" disabled><img src="/icons/maps.ico" alt="">Maps</button>
+          <button data-url="https://archive.org/" disabled><img src="/icons/archive.ico" alt="">Archive</button>
+          <button data-url="https://www.bbc.com/news" disabled><img src="/icons/news.ico" alt="">News</button>
+          <button data-url="https://en.wikipedia.org/wiki/Special:Random" disabled><em style="color:var(--link)"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></em>Random</button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="center">
+      <div class="brand" aria-label="Orbit">
+        <div class="logo" aria-hidden="true"><i></i></div>
+        <h1 class="word">Orbit</h1>
+      </div>
+
+      <div class="search" id="search">
+      <form id="homeForm" role="search">
+        <img class="engine" src="/icons/duckduckgo.png" alt="" title="Searches use DuckDuckGo">
+        <input id="query" autocomplete="off" spellcheck="false" placeholder="Connecting…" aria-label="Search DuckDuckGo or type a URL">
+        <button class="icon" id="clear" type="button" title="Clear" aria-label="Clear" hidden><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="icon" id="paste" type="button" title="Paste and go" aria-label="Paste and go"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg></button>
+        <button class="icon" id="searchGo" type="submit" title="Search" aria-label="Search" disabled><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+      </form>
+      <ul id="suggest" role="listbox" aria-label="Recent searches" hidden></ul>
+      </div>
+
+      <div class="buttons">
+        <button class="btn" id="homeGo" form="homeForm" disabled><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>DuckDuckGo Search</button>
+        <button class="btn" data-url="https://en.wikipedia.org/wiki/Special:Random" disabled><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Random article</button>
+      </div>
+
+      <div class="tiles">
+        <button class="tile" data-url="https://www.youtube.com/" disabled><i><img src="/icons/youtube.ico" alt=""></i><span>YouTube</span></button>
+        <button class="tile" data-url="https://duckduckgo.com/" disabled><i><img src="/icons/duckduckgo.png" alt=""></i><span>DuckDuckGo</span></button>
+        <button class="tile" data-url="https://en.wikipedia.org/" disabled><i><img src="/icons/wikipedia.png" alt=""></i><span>Wikipedia</span></button>
+        <button class="tile" data-url="https://github.com/" disabled><i><img src="/icons/github.png" alt=""></i><span>GitHub</span></button>
+        <button class="tile" data-url="https://news.ycombinator.com/" disabled><i><img src="/icons/hackernews.svg" alt=""></i><span>Hacker News</span></button>
+        <button class="tile" data-url="https://www.openstreetmap.org/" disabled><i><img src="/icons/maps.ico" alt=""></i><span>Maps</span></button>
+        <button class="tile" data-url="https://archive.org/" disabled><i><img src="/icons/archive.ico" alt=""></i><span>Archive</span></button>
+        <button class="tile" data-url="https://www.bbc.com/news" disabled><i><img src="/icons/news.ico" alt=""></i><span>BBC News</span></button>
+        <button class="tile add" id="addTile" type="button"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i><span>Add shortcut</span></button>
+      </div>
+    </div>
+
+    <footer>
+      <div class="row">
+        <div class="links">
+          <button class="how" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>About</button>
+          <button class="how" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Privacy</button>
+          <button data-url="https://duckduckgo.com/" disabled><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search by DuckDuckGo</button>
+        </div>
+        <div class="links">
+          <button id="fullHome" type="button"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>Full screen</button>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <dialog id="howDialog" aria-labelledby="howTitle">
+    <button class="icon close" type="button" aria-label="Close" data-close><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <h2 id="howTitle">About Orbit</h2>
+    <p>Orbit opens websites inside this tab. Nothing to install.</p>
+    <ol class="route">
+      <li><em style="color:var(--link)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></em><div><strong>Search</strong><span>Searches go to DuckDuckGo. Type an address to open a site directly.</span></div></li>
+      <li><em style="color:var(--link)"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></em><div><strong>Privacy</strong><span>Pages are loaded over encrypted connections. Recent searches and shortcuts stay in this browser. Orbit is experimental and does not guarantee anonymity.</span></div></li>
+      <li><em style="color:var(--link)"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></em><div><strong>If a site won't load</strong><span>Some sites block services like this one. The different-route button in the top bar tries again another way.</span></div></li>
+    </ol>
+    <div class="done"><button type="button" data-close>Got it</button></div>
+  </dialog>
+
+  <dialog id="addDialog" aria-labelledby="addTitle">
+    <h2 id="addTitle">Add shortcut</h2>
+    <p>Kept in this browser only.</p>
+    <form id="addForm" method="dialog">
+      <label>Name<input id="addName" maxlength="30" autocomplete="off" required></label>
+      <label>URL<input id="addUrl" maxlength="500" autocomplete="off" spellcheck="false" placeholder="example.com" required></label>
+      <div class="done"><button class="ghost" type="button" data-close>Cancel</button><button type="submit">Done</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
   <iframe id="view" title="Page" hidden></iframe>
   <script src="/codec.js"></script>
   <script src="/baremux/index.js"></script>
