@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Orbit Proxy</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; background: #000; color: #eee; font: 15px/1.5 system-ui, sans-serif; }
+    form { display: flex; gap: 8px; padding: 10px; }
+    input, button { font: inherit; border-radius: 10px; border: 1px solid #333; background: #111; color: inherit; padding: 9px 13px; }
+    input { flex: 1; min-width: 0; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .4; cursor: default; }
+    .go { background: #c6ff3d; border-color: #c6ff3d; color: #000; font-weight: 600; }
+    #home { flex: 1; display: grid; place-content: center; text-align: center; padding: 24px; }
+    #home h1 { margin: 0 0 8px; font-size: 32px; }
+    #home p { margin: 4px auto; max-width: 440px; color: #999; }
+    #status { min-height: 1.5em; color: #c6ff3d; }
+    iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <form id="bar">
+    <button type="button" id="back" aria-label="Back" disabled>←</button>
+    <button type="button" id="forward" aria-label="Forward" disabled>→</button>
+    <button type="button" id="reload" aria-label="Reload" disabled>⟳</button>
+    <input id="address" autocomplete="off" spellcheck="false" placeholder="Search or enter an address" aria-label="Search or enter an address">
+    <button class="go" id="go" disabled>Go</button>
+  </form>
+  <div id="home">
+    <h1>Orbit Proxy</h1>
+    <p id="status" role="status">Loading…</p>
+    <p>Pages come through the Tor network, straight to your browser. This is experimental and does not guarantee anonymity.</p>
+  </div>
+  <iframe id="view" title="Page" hidden></iframe>
+  <script src="/codec.js"></script>
+  <script src="/baremux/index.js"></script>
+  <script src="/uv/uv.bundle.js"></script>
+  <script src="/proxy.js"></script>
+</body>
+</html>
