@@ -178,6 +178,12 @@
     .done .ghost { background: none; color: var(--link); }
     kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: 12px/1.4 inherit; color: var(--soft); }
 
+    #gate { position: fixed; z-index: 10; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 16px; background: var(--bg); }
+    #gate .brand { margin: 0; }
+    #start { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 34px; border-radius: 999px; background: var(--link); color: #062e6f; font-size: 16px; font-weight: 600; }
+    #start:hover { filter: brightness(1.08); }
+    #gateNote { min-height: 21px; margin: 0; color: var(--dim); }
+
     @media (max-width: 600px) {
       .word { font-size: 64px; }
       .logo, .topnav .text span, .hide-sm, #forward, #full { display: none; }
@@ -190,6 +196,11 @@
   </style>
 </head>
 <body>
+  <div id="gate" hidden>
+    <div class="brand"><div class="logo" aria-hidden="true"><i></i></div><h1 class="word">Orbit</h1></div>
+    <button id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 5 12 7-12 7z"/></svg>Start</button>
+    <p id="gateNote" role="status"></p>
+  </div>
   <div id="connecting" aria-hidden="true"></div>
 
   <header id="top" hidden>

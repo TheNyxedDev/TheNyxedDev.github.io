@@ -11,6 +11,29 @@
   };
   const view = $('view');
 
+  if (window === window.top) {
+    $('gate').hidden = false;
+    $('connecting').hidden = true;
+    $('home').hidden = true;
+    $('start').onclick = () => {
+      const win = window.open('about:blank', '_blank');
+      if (!win) { $('gateNote').textContent = 'Allow pop-ups, then press Start again.'; return; }
+      win.opener = null;
+      const doc = win.document;
+      doc.title = 'New tab';
+      doc.body.style.cssText = 'margin:0;background:#1f1f1f;overflow:hidden';
+      const frame = doc.createElement('iframe');
+      frame.title = 'Page';
+      frame.referrerPolicy = 'no-referrer';
+      frame.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write';
+      frame.allowFullscreen = true;
+      frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+      frame.src = location.origin + '/';
+      doc.body.append(frame);
+    };
+    return;
+  }
+
   // The key addresses are encrypted with: random, made once, kept in this browser.
   async function codecKey() {
     let key = '';
